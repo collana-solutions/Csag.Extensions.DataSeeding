@@ -3,10 +3,12 @@
     using System;
     using System.Linq;
     using System.Reflection;
+    using System.Threading.Tasks;
     using Csag.Extensions.DataSeeding.Tests.Common.Fakes.Seeds;
     using Csag.Extensions.DataSeeding.Tests.Common.Fakes.Services;
     using Csag.Extensions.DataSeeding.Tests.Core.UnitTests.Fakes;
     using Csag.Extensions.DataSeeding.Tests.Core.UnitTests.Fakes.MultiTenantSeeds;
+    using Csag.Extensions.DataSeeding.Tests.Core.UnitTests.Fakes.RecordingSeeds;
     using Microsoft.Extensions.DependencyInjection;
     using Microsoft.Extensions.Logging;
     using Shouldly;
@@ -16,6 +18,7 @@
     /// <summary>
     /// Basic Tests.
     /// </summary>
+    [Collection(SeederStateCollection.Name)]
     public class BasicTests
     {
         /// <summary>
@@ -33,23 +36,26 @@
         }
 
         /// <summary>
-        /// Asserts that the seeder runs without any exceptions. The seeded seeds should log to console.
+        /// Tests that the seeder runs the seeds of the assembly, in dependency order, when the seeds log.
         /// </summary>
+        /// <returns>A task representing the asynchronous test operation.</returns>
         [Fact]
-        public void SeedsCanBeSeededWithLoggingTest()
+        public async Task SeedsCanBeSeededWithLoggingTest()
         {
-            // Assign
+            // Arrange
+            SeedRunLog.Clear();
             var services = this.CreateServiceCollection();
+            services.AddLogging(builder => builder.SetMinimumLevel(LogLevel.Trace));
             services.AddDataSeeding(typeof(BasicTests).Assembly);
             services.AddTransient<DataInitializerFake>();
             var serviceProvider = services.BuildServiceProvider();
             var dataInitializer = serviceProvider.GetRequiredService<DataInitializerFake>();
 
             // Act
-            var dataInitializerRun = dataInitializer.Run();
+            await dataInitializer.RunAsync();
 
             // Assert
-            dataInitializerRun.ShouldBeTrue();
+            SeedRunLog.Entries.Select(run => run.SeedType).ShouldBe(new[] { typeof(FirstRecordingSeed), typeof(SecondRecordingSeed) });
         }
 
         /// <summary>
@@ -129,6 +135,26 @@
             // Assert
             services.Count(descriptor => descriptor.ServiceType == typeof(ISeed) && descriptor.ImplementationType == typeof(SimpleSeed)).ShouldBe(1);
             services.Count(descriptor => descriptor.ServiceType == typeof(ISeed) && descriptor.ImplementationType == typeof(AdditionalAssemblySeed)).ShouldBe(1);
+        }
+
+        /// <summary>
+        /// Tests that AddDataSeeding registers each seed as <see cref="ISeed"/> and as its own type.
+        /// </summary>
+        [Fact]
+        public void AddDataSeedingRegistersEachSeedAsInterfaceAndAsConcreteType()
+        {
+            // Arrange
+            var services = this.CreateServiceCollection();
+            services.AddDataSeeding(typeof(BasicTests).Assembly);
+            var serviceProvider = services.BuildServiceProvider();
+
+            // Act
+            var seedAsInterface = serviceProvider.GetServices<ISeed>().FirstOrDefault(seed => seed.GetType() == typeof(WorkflowTestSeed));
+            var seedAsConcreteType = serviceProvider.GetService<WorkflowTestSeed>();
+
+            // Assert
+            seedAsInterface.ShouldNotBeNull();
+            seedAsConcreteType.ShouldNotBeNull();
         }
 
         /// <summary>

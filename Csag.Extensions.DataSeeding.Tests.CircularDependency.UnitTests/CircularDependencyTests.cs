@@ -2,6 +2,7 @@
 {
     using System;
     using System.Threading;
+    using System.Threading.Tasks;
     using Microsoft.Extensions.DependencyInjection;
     using Microsoft.Extensions.Logging;
     using Shouldly;
@@ -28,43 +29,31 @@
         }
 
         /// <summary>
-        /// Tests circular dependency detection.
+        /// Tests that a cycle of three seeds (A → B → C → A) is reported with the names of the three seeds, before any seed runs.
         /// </summary>
+        /// <returns>A task representing the asynchronous test operation.</returns>
         [Fact]
-        public void CircularDependencyThrowsException()
+        public async Task ThreeNodeCircularDependencyDetected()
         {
             // Arrange
+            AnotherSeed.ResetRunCount();
             var services = this.CreateServiceCollection();
             services.AddDataSeeding(typeof(CircularDependencyTests).Assembly);
             var serviceProvider = services.BuildServiceProvider();
             var seeder = serviceProvider.GetRequiredService<ISeeder>();
 
-            // Act & Assert
-            Should.Throw<InvalidOperationException>(() => seeder.SeedAsync(CancellationToken.None).GetAwaiter().GetResult())
-                .Message.ShouldContain("Circular dependency detected");
-        }
+            // Act
+            var exception = await Should.ThrowAsync<InvalidOperationException>(() => seeder.SeedAsync(CancellationToken.None));
 
-        /// <summary>
-        /// Tests that complex 3-node circular dependency (A → B → C → A) is detected.
-        /// </summary>
-        [Fact]
-        public void ThreeNodeCircularDependencyDetected()
-        {
-            // Arrange
-            var services = this.CreateServiceCollection();
-            services.AddDataSeeding(typeof(CircularDependencyTests).Assembly);
-            var serviceProvider = services.BuildServiceProvider();
-            var seeder = serviceProvider.GetRequiredService<ISeeder>();
-
-            // Act & Assert - should detect A → B → C → A cycle
-            var exception = Should.Throw<InvalidOperationException>(() => seeder.SeedAsync(CancellationToken.None).GetAwaiter().GetResult());
-            exception.Message.ShouldContain("Circular dependency detected");
-
-            // Verify that all three seeds are mentioned as part of the cycle
+            // Assert: the message names only the seeds of the cycle, and no seed runs
             exception.Message.ShouldSatisfyAllConditions(
-                () => exception.Message.ShouldContain("CircularDependencyA"),
-                () => exception.Message.ShouldContain("CircularDependencyB"),
-                () => exception.Message.ShouldContain("CircularDependencyC"));
+                () => exception.Message.ShouldStartWith("Circular dependency detected among seeds:"),
+                () => exception.Message.ShouldContain(nameof(CircularDependencyA)),
+                () => exception.Message.ShouldContain(nameof(CircularDependencyB)),
+                () => exception.Message.ShouldContain(nameof(CircularDependencyC)),
+                () => exception.Message.ShouldNotContain(nameof(AnotherSeed)),
+                () => exception.Message.ShouldNotContain(nameof(SimpleDependencySeed)));
+            AnotherSeed.RunCount.ShouldBe(0);
         }
 
         /// <summary>

@@ -1,8 +1,11 @@
 ﻿namespace Csag.Extensions.DataSeeding.Tests.Core.UnitTests
 {
+    using System;
+    using System.Linq;
     using System.Threading;
     using System.Threading.Tasks;
     using Csag.Extensions.DataSeeding.Tests.Common.Fakes.Services;
+    using Csag.Extensions.DataSeeding.Tests.Core.UnitTests.Fakes.RecordingSeeds;
     using Microsoft.Extensions.DependencyInjection;
     using Microsoft.Extensions.Logging;
     using Shouldly;
@@ -10,10 +13,10 @@
     using Xunit.Abstractions;
 
     /// <summary>
-    /// Tests to ensure proper service lifetime handling during seeding operations.
-    /// These tests prevent regressions related to scoped service injection.
+    /// Tests how the seeder handles scoped services.
     /// </summary>
-    public class ScopedServiceLifetimeTests
+    [Collection(SeederStateCollection.Name)]
+    public sealed class ScopedServiceLifetimeTests : IDisposable
     {
         /// <summary>
         /// The test output helper.
@@ -27,69 +30,51 @@
         public ScopedServiceLifetimeTests(ITestOutputHelper testOutputHelper)
         {
             this.testOutputHelper = testOutputHelper;
+            SeedRunLog.Clear();
+        }
+
+        /// <inheritdoc />
+        public void Dispose()
+        {
+            SeedRunLog.Clear();
         }
 
         /// <summary>
-        /// Tests that seeding operations work correctly with scoped services without ObjectDisposedException.
-        /// This verifies the fix for the UserManager issue in console applications.
+        /// Tests that the seeder never resolves a seed with scoped services from the root provider.
+        /// With scope validation, such a resolution throws an <see cref="InvalidOperationException"/>.
         /// </summary>
         /// <returns>A task representing the asynchronous test operation.</returns>
         [Fact]
-        public async Task SeedingOperations_WorkCorrectlyWithScopedServices()
+        public async Task SeedsWithScopedServicesRunWithScopeValidation()
         {
             // Arrange
             var services = this.CreateServiceCollection();
             services.AddDataSeeding(typeof(ScopedServiceLifetimeTests).Assembly);
-            var serviceProvider = services.BuildServiceProvider();
-            var seeder = serviceProvider.GetRequiredService<ISeeder>();
+            var serviceProvider = services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true });
 
-            // Act & Assert - This should work without throwing ObjectDisposedException
+            // Act & Assert
+            var seeder = serviceProvider.GetRequiredService<ISeeder>();
+            await Should.NotThrowAsync(() => seeder.SeedAsync(CancellationToken.None));
+        }
+
+        /// <summary>
+        /// Tests that two seeds of one run receive the same instance of a scoped service.
+        /// </summary>
+        /// <returns>A task representing the asynchronous test operation.</returns>
+        [Fact]
+        public async Task SeedsOfOneRunShareTheScopedServices()
+        {
+            // Arrange
+            var services = this.CreateServiceCollection();
+            services.AddDataSeeding(typeof(ScopedServiceLifetimeTests).Assembly);
+            var seeder = services.BuildServiceProvider().GetRequiredService<ISeeder>();
+
+            // Act
             await seeder.SeedAsync(CancellationToken.None);
 
-            // Verify we can still resolve scoped services in a new scope (this should work)
-            using var scope = serviceProvider.CreateScope();
-            var scopedService = scope.ServiceProvider.GetRequiredService<IFakeScopedService>();
-            scopedService.ShouldNotBeNull();
-            scopedService.ServiceId.ShouldNotBeEmpty();
-        }
-
-        /// <summary>
-        /// Tests that dependency analysis does not cache scoped service instances.
-        /// </summary>
-        [Fact]
-        public void DependencyAnalysis_DoesNotCacheScopedServiceInstances()
-        {
-            // Arrange
-            var services = this.CreateServiceCollection();
-            services.AddDataSeeding(typeof(ScopedServiceLifetimeTests).Assembly);
-            var serviceProvider = services.BuildServiceProvider();
-
-            // Act - Just creating the seeder should trigger dependency analysis
-            serviceProvider.GetRequiredService<ISeeder>();
-
-            // Assert - We should still be able to create new scoped services
-            using var scope = serviceProvider.CreateScope();
-            var scopedService = scope.ServiceProvider.GetRequiredService<IFakeScopedService>();
-            scopedService.ShouldNotBeNull();
-            scopedService.ServiceId.ShouldNotBeEmpty();
-        }
-
-        /// <summary>
-        /// Tests that the root cause error (cannot resolve scoped service from root) does not occur.
-        /// </summary>
-        [Fact]
-        public void SeedRegistration_DoesNotTriggerScopedServiceRootResolutionError()
-        {
-            // Arrange & Act - This should not throw the root cause error:
-            // "Cannot resolve 'IEnumerable<ISeed>' from root provider because it requires scoped service"
-            var services = this.CreateServiceCollection();
-
-            Should.NotThrow(() =>
-            {
-                services.AddDataSeeding(typeof(ScopedServiceLifetimeTests).Assembly);
-                var serviceProvider = services.BuildServiceProvider();
-                serviceProvider.GetRequiredService<ISeeder>();
-            });
+            // Assert
+            SeedRunLog.Entries.Count.ShouldBe(2);
+            SeedRunLog.Entries.Select(run => run.ScopedServiceId).Distinct().Count().ShouldBe(1);
         }
 
         /// <summary>

@@ -1,9 +1,11 @@
 ﻿namespace Csag.Extensions.DataSeeding.Tests.MultiDependency.UnitTests
 {
+    using System.Linq;
     using System.Threading;
     using System.Threading.Tasks;
     using Microsoft.Extensions.DependencyInjection;
     using Microsoft.Extensions.Logging;
+    using Shouldly;
     using Xunit;
     using Xunit.Abstractions;
 
@@ -34,16 +36,20 @@
         public async Task SeedsWithMultipleDependenciesExecuteInCorrectOrder()
         {
             // Arrange
+            RunOrder.Clear();
             var services = this.CreateServiceCollection();
             services.AddDataSeeding(typeof(MultiDependencyTests).Assembly);
             var serviceProvider = services.BuildServiceProvider();
             var seeder = serviceProvider.GetRequiredService<ISeeder>();
 
-            // Act & Assert - This should not throw
+            // Act
             await seeder.SeedAsync(CancellationToken.None);
 
-            // If we reach this point, the seeding completed successfully
-            Assert.NotNull(seeder);
+            // Assert
+            var seedTypes = RunOrder.SeedTypes.ToList();
+            seedTypes.ShouldBe(new[] { typeof(FoundationSeedA), typeof(FoundationSeedB), typeof(ComplexSeed) }, ignoreOrder: true);
+            seedTypes.IndexOf(typeof(ComplexSeed)).ShouldBeGreaterThan(seedTypes.IndexOf(typeof(FoundationSeedA)));
+            seedTypes.IndexOf(typeof(ComplexSeed)).ShouldBeGreaterThan(seedTypes.IndexOf(typeof(FoundationSeedB)));
         }
 
         /// <summary>
