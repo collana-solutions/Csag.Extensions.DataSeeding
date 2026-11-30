@@ -6,7 +6,7 @@
 
     /// <summary>
     /// Sets up the database schema and initial configuration
-    /// This seed runs first and has no dependencies
+    /// This seed has no dependencies
     /// </summary>
     public class DatabaseMigrationSeed : ISeed
     {

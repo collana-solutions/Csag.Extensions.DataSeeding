@@ -3,24 +3,28 @@
 [![NuGet](https://img.shields.io/nuget/v/Csag.Extensions.DataSeeding.svg)](https://www.nuget.org/packages/Csag.Extensions.DataSeeding)
 [![License: MIT](https://img.shields.io/badge/License-MIT-lightgray.svg)](https://github.com/collana-solutions/Csag.Extensions.DataSeeding/blob/main/LICENSE)
 
-## What's this about?
+[Database seeding](https://en.wikipedia.org/wiki/Database_seeding) fills a database with an initial set of data, for example the first user accounts or test data.
 
-From the [database seeding](https://en.wikipedia.org/wiki/Database_seeding) article in Wikipedia:
+Seeding code often starts small and becomes one large file, with many parts that must run in a specific order. This library lets you split that code into small classes, the seeds. Each seed tells which seeds must run before it, and the seeder runs all seeds in the correct order.
 
-> Database seeding is populating a database with an initial set of data. It's common to load seed data such as initial user accounts or dummy data upon initial setup of an application.
+## What the library does
 
-We've all been there - your data seeding code starts simple but grows into a monster file with thousands of lines and complex dependencies. This library helps you split that mess into manageable chunks with proper dependency handling.
+- You write each part of your seeding code as a seed: one small class with one method.
+- You declare the seeds that must run first with the `[DependsOn]` attribute. The seeder finds the order.
+- The seeds get their services from dependency injection, also scoped services such as an Entity Framework `DbContext`.
+- When the seeds have a circular dependency, the seeder throws an error before any seed runs.
+- The run can be cancelled with a `CancellationToken`.
 
-## Key Features
+## Packages
 
-- **Attribute-Based Dependencies**: Clean syntax using `[DependsOn(typeof(...))]` attributes
-- **Multi-Dependency Support**: Seeds can depend on multiple other seeds
-- **Circular Dependency Detection**: Catches circular dependencies with clear error messages
-- **Scoped Service Support**: Proper handling of scoped dependencies with lifetime management
-- **Topological Sorting**: Dependency resolution using Kahn's algorithm for execution order
-- **Service Lifetime Safety**: Prevents common DI issues like ObjectDisposedException
+| Package | Reference it from |
+|---|---|
+| `Csag.Extensions.DataSeeding` | The project that registers and runs the seeds, usually the application. |
+| [`Csag.Extensions.DataSeeding.Abstractions`](https://www.nuget.org/packages/Csag.Extensions.DataSeeding.Abstractions) | A project that only defines seeds, for example a domain or core library of your application. It holds `ISeed`, `ISeeder` and `DependsOnAttribute`, and it has no dependency on other packages. |
 
-## Quick Start
+`Csag.Extensions.DataSeeding` depends on `Csag.Extensions.DataSeeding.Abstractions`, so NuGet installs both. All types are in the `Csag.Extensions.DataSeeding` namespace. Both packages target `net8.0` and `net10.0`.
+
+## Get started
 
 ### Install the package
 
@@ -28,130 +32,65 @@ We've all been there - your data seeding code starts simple but grows into a mon
 dotnet add package Csag.Extensions.DataSeeding
 ```
 
-The package targets `net8.0` and `net10.0`.
+### Write a seed
 
-### Add to dependency injection
+A seed is a public class that implements `ISeed`:
 
-For Microsoft Dependency Injection, give the assembly that contains your seeds:
+```csharp
+public class RolesSeed : ISeed
+{
+    public Task SeedAsync(CancellationToken cancellationToken)
+    {
+        // Add the roles here.
+        return Task.CompletedTask;
+    }
+}
+```
+
+When a seed needs data from other seeds, give their types to the `[DependsOn]` attribute. The seeder runs them before this seed:
+
+```csharp
+[DependsOn(typeof(TenantsSeed), typeof(RolesSeed))]
+public class UsersSeed : ISeed
+{
+    private readonly AppDbContext db;
+
+    public UsersSeed(AppDbContext db)
+    {
+        this.db = db;
+    }
+
+    public async Task SeedAsync(CancellationToken cancellationToken)
+    {
+        // Add the users here. The tenants and the roles exist at this point.
+        await this.db.SaveChangesAsync(cancellationToken);
+    }
+}
+```
+
+A seed without the attribute has no dependencies. The dependency injection container creates the seeds, so a seed can get services through its constructor.
+
+### Register the seeds
+
+Call `AddDataSeeding` with the assembly that contains your seeds:
 
 ```csharp
 services.AddDataSeeding(typeof(Program).Assembly);
 ```
 
-The method registers each public `ISeed` implementation of the assembly that is not abstract. It returns the service collection, so you can chain more calls.
+The method registers each public class of the assembly that implements `ISeed` and is not abstract. It returns the service collection, so you can chain more calls.
 
-If your seeds are in more than one assembly, give all of them:
-
-```csharp
-services.AddDataSeeding(typeof(Program).Assembly, typeof(SharedSeed).Assembly);
-```
-
-The types `ISeed`, `ISeeder` and `DependsOnAttribute` are in the `Csag.Extensions.DataSeeding` namespace. They are in the [Csag.Extensions.DataSeeding.Abstractions](https://www.nuget.org/packages/Csag.Extensions.DataSeeding.Abstractions) package. This package depends on it, so NuGet installs both. A project that only defines seeds, for example a domain or core library of your application, can reference `Csag.Extensions.DataSeeding.Abstractions` alone.
-
-### The `ISeed` interface
-
-Create seeds by implementing the `ISeed` interface and using the `[DependsOn]` attribute to declare dependencies:
+When your seeds are in more than one assembly, give all of them in one call:
 
 ```csharp
-[DependsOn(typeof(TenantSeed), typeof(RoleSeed))]
-public class UserSeed : ISeed
-{
-    public async Task SeedAsync(CancellationToken cancellationToken)
-    {
-        // Your seeding logic here
-    }
-}
+services.AddDataSeeding(typeof(Program).Assembly, typeof(TenantsSeed).Assembly);
 ```
 
-Seeds are instantiated by the dependency injection container, so you can inject services in the constructor, including scoped services.
+When a seed class is registered two times, for example by `AddDataSeeding` and by a manual registration, the resolution of `ISeeder` throws an `InvalidOperationException`.
 
-## Dependency Management
+### Run the seeds
 
-### Defining Dependencies
-
-Use the `[DependsOn]` attribute to specify dependencies. For multiple dependencies, list them in the attribute:
-
-```csharp
-[DependsOn(typeof(TenantSeed), typeof(RoleSeed))]
-public class UserSeed : ISeed
-{
-    public Task SeedAsync(CancellationToken cancellationToken)
-    {
-        // Your seeding logic here
-        return Task.CompletedTask;
-    }
-}
-```
-
-#### Single Dependency
-
-For seeds with only one dependency:
-
-```csharp
-[DependsOn(typeof(TenantSeed))]
-public class UserSeed : ISeed
-{
-    public Task SeedAsync(CancellationToken cancellationToken)
-    {
-        // Your seeding logic here
-        return Task.CompletedTask;
-    }
-}
-```
-
-#### No Dependencies
-
-Seeds without dependencies don't need the attribute:
-
-```csharp
-public class TenantSeed : ISeed
-{
-    public Task SeedAsync(CancellationToken cancellationToken)
-    {
-        // This seed has no dependencies
-        return Task.CompletedTask;
-    }
-}
-```
-
-### Scoped Service Injection
-
-The library handles scoped services properly:
-
-```csharp
-public class UserSeed : ISeed
-{
-    private readonly UserManager<User> userManager;
-    private readonly ApplicationDbContext context;
-    private readonly ILogger<UserSeed> logger;
-
-    public UserSeed(
-        UserManager<User> userManager, 
-        ApplicationDbContext context,
-        ILogger<UserSeed> logger)
-    {
-        this.userManager = userManager;
-        this.context = context;
-        this.logger = logger;
-    }
-
-    public async Task SeedAsync(CancellationToken cancellationToken)
-    {
-        var user = new User { UserName = "admin" };
-        await this.userManager.CreateAsync(user, "Password123!", cancellationToken);
-    }
-}
-```
-
-**Benefits:**
-
-- Each seed gets a fresh DI scope
-- Scoped services are automatically disposed after execution
-- Prevents ObjectDisposedException and scope validation errors
-
-### The `ISeeder` interface
-
-Resolve `ISeeder` from the service provider to execute seeds:
+Get `ISeeder` from dependency injection and call `SeedAsync`:
 
 ```csharp
 public class DataInitializer
@@ -163,89 +102,74 @@ public class DataInitializer
         this.seeder = seeder;
     }
 
-    public async Task RunAsync(CancellationToken cancellationToken)
+    public Task RunAsync(CancellationToken cancellationToken)
     {
-        await this.seeder.SeedAsync(cancellationToken);
+        return this.seeder.SeedAsync(cancellationToken);
     }
 }
 ```
 
-## Features
+The seeder runs the seeds one after the other. It writes the order of the seeds to the log at the `Debug` level.
 
-### Circular Dependency Detection
+## How a run works
 
-The library detects circular dependencies and throws clear error messages:
+### Order
+
+Each seed runs after all registered seeds that it names in `[DependsOn]`. For seeds without a dependency between them, the order is not defined.
+
+When the seeds have a circular dependency, for example `SeedA` depends on `SeedB` and `SeedB` depends on `SeedA`, `SeedAsync` throws an `InvalidOperationException` before any seed runs. The message starts with "Circular dependency detected among seeds" and names each seed that cannot run: the seeds of the cycle and the seeds that depend on them.
+
+### Scopes and lifetimes
+
+A scope is the unit of dependency injection that controls the lifetime of a scoped service. Each call of `SeedAsync` creates one scope, and every seed of the run comes from that scope. Thus two seeds that use the same scoped service get the same instance, for example the same `DbContext`. The seeder disposes the scope at the end of the run, also when a seed fails.
+
+The seeds are registered as transient services, so each run creates new instances of the seeds. A seed can use singleton, scoped and transient services.
+
+The seeder also creates the seeds each time you get `ISeeder`, to find the registered seeds. Do not do work in the constructor of a seed. Do the work in `SeedAsync`.
+
+### Cancellation
+
+Give a `CancellationToken` to `SeedAsync`. The seeder checks the token before it starts and before each seed, and it gives the token to each seed. When the token is cancelled, `SeedAsync` throws an `OperationCanceledException`, and the seeds that did not start do not run.
+
+A seed that runs stops only when it uses the token. Give the token to the asynchronous methods that the seed calls.
+
+### When a seed fails
+
+When a seed throws an exception, the run stops. The exception goes to the caller of `SeedAsync` unchanged, and the seeds after it do not run. The library does not undo the changes of the seeds that ran before.
+
+### When the seeds run again
+
+The library keeps no record of earlier runs. Each call of `SeedAsync` runs every registered seed, for example at each start of the application. Thus each seed must give the same result when it runs again. Check for the data before you add it:
 
 ```csharp
-// This will throw an InvalidOperationException
-[DependsOn(typeof(SeedB))]
-public class SeedA : ISeed 
+public class AdministratorRoleSeed : ISeed
 {
-    public Task SeedAsync(CancellationToken cancellationToken) => Task.CompletedTask;
-}
+    private readonly AppDbContext db;
 
-[DependsOn(typeof(SeedA))] // Circular!
-public class SeedB : ISeed 
-{
-    public Task SeedAsync(CancellationToken cancellationToken) => Task.CompletedTask;
-}
-```
-
-Detects all types of cycles:
-
-- Simple cycles: A → B → A
-- Complex cycles: A → B → C → A  
-- Multi-level cycles: A → B → C → D → A
-
-### Complex Dependencies
-
-Seeds can have multiple dependencies:
-
-```csharp
-[DependsOn(typeof(TenantSeed), typeof(RoleSeed), typeof(PermissionSeed))]
-public class ComplexSeed : ISeed
-{
-    // Executes only after ALL dependencies complete
-    public async Task SeedAsync(CancellationToken cancellationToken) { /* ... */ }
-}
-```
-
-## Example Usage
-
-```csharp
-// Base seed with no dependencies
-public class UserRolesSeed : ISeed
-{
-    public Task SeedAsync(CancellationToken cancellationToken)
+    public AdministratorRoleSeed(AppDbContext db)
     {
-        // Seed user roles
-        return Task.CompletedTask;
+        this.db = db;
     }
-}
 
-// Single dependency
-[DependsOn(typeof(UserRolesSeed))]
-public class UsersSeed : ISeed
-{
-    public Task SeedAsync(CancellationToken cancellationToken)
+    public async Task SeedAsync(CancellationToken cancellationToken)
     {
-        // Seed users (requires roles first)
-        return Task.CompletedTask;
-    }
-}
+        if (await this.db.Roles.AnyAsync(role => role.Name == "Administrator", cancellationToken))
+        {
+            return;
+        }
 
-// Multiple dependencies
-[DependsOn(typeof(UsersSeed), typeof(PermissionsSeed))]
-public class UserPermissionsSeed : ISeed
-{
-    public Task SeedAsync(CancellationToken cancellationToken)
-    {
-        // Seed user permissions (requires both users and permissions)
-        return Task.CompletedTask;
+        this.db.Roles.Add(new Role { Name = "Administrator" });
+        await this.db.SaveChangesAsync(cancellationToken);
     }
 }
 ```
+
+## Known limits
+
+- **A dependency that is not registered is ignored.** When `[DependsOn]` names a seed that is not registered, for example because its assembly is not given to `AddDataSeeding`, the seed runs without it. No error occurs.
+- **Only public seed classes are found.** `AddDataSeeding` does not register a seed class that is `internal`, and no message tells you.
+- **One seeder state for each process.** The library keeps the list of seeds and the service provider in one place that the whole process shares. Each `ISeeder` that you get from a service provider replaces them for every `ISeeder` in the process. Thus, when one process builds more than one service provider, for example in integration tests, a seeder can run the seeds of another service provider.
 
 ## Demo
 
-Check out the [demo project](https://github.com/collana-solutions/Csag.Extensions.DataSeeding/tree/main/Csag.Extensions.DataSeeding.Demo) for a complete CMS seeding example with 13 interconnected seeds.
+The [demo project](https://github.com/collana-solutions/Csag.Extensions.DataSeeding/tree/main/Csag.Extensions.DataSeeding.Demo) seeds a fictional content management system with 13 seeds that depend on each other.

@@ -45,7 +45,7 @@
         internal IReadOnlyList<ISeed> Seeds { get; private set; } = Enumerable.Empty<ISeed>().ToList();
 
         /// <summary>
-        /// Configures the services with the internal dependency injection container and scans the specified assemblies for data seeds.
+        /// Stores the assemblies that <see cref="ServiceCollectionExtensions.AddDataSeeding"/> scanned for seeds.
         /// </summary>
         /// <param name="assemblies">The assemblies containing the <see cref="ISeed"/> implementations.</param>
         internal void Configure(IReadOnlyList<Assembly> assemblies)
@@ -54,8 +54,11 @@
         }
 
         /// <summary>
-        /// Uses the <see cref="IServiceProvider"/> with the internal dependency injection container.
+        /// Stores the service provider for the next runs and loads the registered seeds from it.
         /// </summary>
+        /// <remarks>
+        /// This instance is shared by the whole process. Thus the last call sets the seeds and the service provider for every seeder.
+        /// </remarks>
         /// <param name="serviceProvider">The service provider.</param>
         internal void UseServiceProvider(IServiceProvider serviceProvider)
         {

@@ -7,7 +7,6 @@
 
     /// <summary>
     /// Implements topological sorting for seed dependency resolution using Kahn's algorithm.
-    /// This replaces the simple tree-based approach with proper dependency graph resolution.
     /// </summary>
     internal static class DependencyResolver
     {

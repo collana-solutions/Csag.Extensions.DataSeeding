@@ -31,7 +31,7 @@
     {
         /// <summary>
         /// Performs the seeding operation asynchronously.
-        /// This method is called by the seeding framework after all dependencies have been executed.
+        /// The seeder calls this method after the registered seeds that this seed depends on have run.
         /// </summary>
         /// <param name="cancellationToken">The cancellation token.</param>
         /// <returns>A task representing the asynchronous seeding operation.</returns>
