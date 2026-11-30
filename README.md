@@ -3,7 +3,7 @@
 [![NuGet](https://img.shields.io/nuget/v/Csag.Extensions.DataSeeding.svg)](https://www.nuget.org/packages/Csag.Extensions.DataSeeding)
 [![License: MIT](https://img.shields.io/badge/License-MIT-lightgray.svg)](./LICENSE)
 
-A .NET library that splits data seeding code into small seeds. Each seed declares the seeds it depends on with the `[DependsOn]` attribute, and the seeder runs them in dependency order, each in its own dependency injection scope. Circular dependencies are reported with a clear error.
+A .NET library that splits data seeding code into small seeds. Each seed declares the seeds it depends on with the `[DependsOn]` attribute, and the seeder runs them in dependency order, all in one dependency injection scope. Circular dependencies are reported with a clear error.
 
 ```shell
 dotnet add package Csag.Extensions.DataSeeding

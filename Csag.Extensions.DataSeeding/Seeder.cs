@@ -29,6 +29,8 @@
         /// <inheritdoc />
         public async Task SeedAsync(CancellationToken cancellationToken)
         {
+            cancellationToken.ThrowIfCancellationRequested();
+
             this.logger.LogDebug("Resolving seed dependencies using topological sort");
 
             var sortedSeeds = Internal.DependencyResolver.ResolveDependencies(Seeding.Instance.Seeds);

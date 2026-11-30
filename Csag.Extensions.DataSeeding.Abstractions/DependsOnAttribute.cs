@@ -5,7 +5,7 @@
 
     /// <summary>
     /// Specifies the seeds that this seed depends on for execution order.
-    /// The seeding framework will ensure all dependencies are executed before this seed.
+    /// The seeder first runs the registered seeds of this list. Then it runs this seed.
     /// </summary>
     /// <example>
     /// <code>
@@ -27,7 +27,10 @@
         /// </summary>
         /// <param name="seedTypes">The types of seeds that this seed depends on. All types must implement <see cref="ISeed"/>.</param>
         /// <exception cref="ArgumentNullException">Thrown when <paramref name="seedTypes"/> is null.</exception>
-        /// <exception cref="ArgumentException">Thrown when any seed type does not implement <see cref="ISeed"/> or when duplicate types are specified.</exception>
+        /// <remarks>
+        /// The attribute keeps each type one time, also when you give it more than one time.
+        /// </remarks>
+        /// <exception cref="ArgumentException">Thrown when a seed type is null or does not implement <see cref="ISeed"/>.</exception>
         public DependsOnAttribute(params Type[] seedTypes)
         {
             if (seedTypes == null)
@@ -49,15 +52,7 @@
                 }
             }
 
-            // Remove duplicates and store
             this.SeedTypes = seedTypes.Distinct().ToArray();
-
-            // Warn about duplicates (for development feedback)
-            if (this.SeedTypes.Length != seedTypes.Length)
-            {
-                // In a real implementation, you might want to log this warning
-                // For now, we'll just silently deduplicate
-            }
         }
 
         /// <summary>
