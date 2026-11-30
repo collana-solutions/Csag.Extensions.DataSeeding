@@ -139,7 +139,7 @@ When a seed throws an exception, the run stops. The exception goes to the caller
 
 ### When the seeds run again
 
-The library keeps no record of earlier runs. Each call of `SeedAsync` runs every registered seed, for example at each start of the application. Thus each seed must give the same result when it runs again. Check for the data before you add it:
+The library keeps no record of earlier runs. It does not skip a seed because an earlier call of `SeedAsync` ran it, for example at the last start of the application. Thus each seed must give the same result when it runs again. Check for the data before you add it:
 
 ```csharp
 public class AdministratorRoleSeed : ISeed
