@@ -11,6 +11,7 @@
         /// <inheritdoc />
         public Task SeedAsync(CancellationToken cancellationToken)
         {
+            RunOrder.Record(this.GetType());
             return Task.CompletedTask;
         }
     }

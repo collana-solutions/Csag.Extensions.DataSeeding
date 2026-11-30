@@ -3,7 +3,7 @@
 [![NuGet](https://img.shields.io/nuget/v/Csag.Extensions.DataSeeding.svg)](https://www.nuget.org/packages/Csag.Extensions.DataSeeding)
 [![License: MIT](https://img.shields.io/badge/License-MIT-lightgray.svg)](./LICENSE)
 
-A .NET library that splits data seeding code into small seeds. Each seed declares the seeds it depends on with the `[DependsOn]` attribute, and the seeder runs them in dependency order, each in its own dependency injection scope. Circular dependencies are reported with a clear error.
+A .NET library that splits data seeding code into small seeds. Each seed declares the seeds it depends on with the `[DependsOn]` attribute, and the seeder runs them in dependency order, all in one dependency injection scope. Circular dependencies are reported with a clear error.
 
 ```shell
 dotnet add package Csag.Extensions.DataSeeding
@@ -16,7 +16,7 @@ dotnet add package Csag.Extensions.DataSeeding
 | [`Csag.Extensions.DataSeeding`](./Csag.Extensions.DataSeeding) | The library, published as the [Csag.Extensions.DataSeeding](https://www.nuget.org/packages/Csag.Extensions.DataSeeding) NuGet package for `net8.0` and `net10.0`. Its [README](./Csag.Extensions.DataSeeding/README.md) is the package documentation. The CHANGELOG next to it is generated from changesets. |
 | [`Csag.Extensions.DataSeeding.Abstractions`](./Csag.Extensions.DataSeeding.Abstractions) | The contracts (the interfaces `ISeed` and `ISeeder` and the attribute `DependsOnAttribute`), published as the [Csag.Extensions.DataSeeding.Abstractions](https://www.nuget.org/packages/Csag.Extensions.DataSeeding.Abstractions) NuGet package for `net8.0` and `net10.0`, with no dependency on other packages. The main package depends on it. Both packages always have the same version. Its [README](./Csag.Extensions.DataSeeding.Abstractions/README.md) is the package documentation, and its CHANGELOG is also generated from changesets. |
 | [`Csag.Extensions.DataSeeding.Demo`](./Csag.Extensions.DataSeeding.Demo) | A console application that seeds a fictional CMS with 13 interconnected seeds. Its [README](./Csag.Extensions.DataSeeding.Demo/README.md) explains the dependency graph and how to run it. |
-| `Csag.Extensions.DataSeeding.Tests.*` | xunit tests for the library, plus `Tests.Common` with the fake services they share. |
+| `Csag.Extensions.DataSeeding.Tests.*` | xunit tests for the library, plus `Tests.Common` with the fake services they share. Each test project registers the seeds of its own assembly, and the seeder keeps its state for the whole process. Thus a set of seeds that a test needs, for example a cycle, has its own test project. |
 
 ## Build and test
 

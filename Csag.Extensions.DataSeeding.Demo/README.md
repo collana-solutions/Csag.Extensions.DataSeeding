@@ -1,101 +1,91 @@
 # DataSeeding Demo
 
-This demo shows how to use the `Csag.Extensions.DataSeeding` library with a Content Management System (CMS) seeding scenario. It demonstrates dependency resolution with 13 interconnected seeds.
+This demo shows how to use the `Csag.Extensions.DataSeeding` library. It seeds a fictional content management system (CMS) with 13 seeds that depend on each other.
 
 ## Overview
 
-The demo creates a fictional CMS environment with seeds that handle everything from database setup to final configuration. It shows how the framework manages dependency chains while keeping code organized.
+The seeds do not write to a database. Each seed writes log messages and waits a short time with `Task.Delay`, so that you can follow the run in the console. The demo shows the order in which the seeder runs the seeds. It does not show how to write seeding code for a real database: the [package README](../Csag.Extensions.DataSeeding/README.md) does that.
 
 ## What Gets Seeded
 
-The seeds follow a technical dependency hierarchy:
+An arrow goes from a seed to each seed that depends on it:
 
 ```mermaid
 flowchart TD
     A[DatabaseMigrationSeed] --> D[SystemConfigurationSeed]
     B[MediaFilesSeed] --> E[MediaProcessingSeed]
     C[ContentMetadataSeed]
-    
+
     D --> F[CategoriesSeed]
     D --> G[UserRolesSeed]
     G --> H[ContentTemplatesSeed]
     G --> I[UsersSeed]
     I --> J[UserProfilesSeed]
-    
+
     F --> K[ContentSeed]
     I --> K
     H --> K
     C --> K
-    
-    K --> L[MenusSeed]
-    H --> L
+
+    H --> L[MenusSeed]
     L --> M[SettingsSeed]
-    
+
     classDef independent fill:#e8f4fd
     classDef single fill:#fff2e8
     classDef multiple fill:#ffeaa7
-    classDef deep fill:#fab1a0
-    
+
     class A,B,C independent
-    class D,E,F,G,I,J single
-    class H,L multiple
-    class K,M deep
+    class D,E,F,G,H,I,J,L,M single
+    class K multiple
 ```
 
-- **Independent** (Light Blue): No dependencies, can run first
-- **Single Dependency** (Light Orange): Depend on exactly one other seed
-- **Multiple Dependencies** (Light Yellow): Depend on 2+ seeds at same level
-- **Deep Dependencies** (Light Red): Depend on seeds that themselves have dependencies
+- **No dependencies** (light blue): these seeds do not use the `[DependsOn]` attribute.
+- **One dependency** (light orange): these seeds depend on one other seed.
+- **More than one dependency** (light yellow): `ContentSeed` depends on four seeds.
 
-## Key Features Demonstrated
+## What the Demo Shows
 
-### 1. Complex Multi-Dependencies
+### A seed with more than one dependency
 
-The `ContentSeed` shows how a single seed can depend on multiple other seeds:
+`ContentSeed` runs after four other seeds:
 
 ```csharp
-[DependsOn(typeof(CategoriesSeed), typeof(UsersSeed), 
-          typeof(ContentTemplatesSeed), typeof(ContentMetadataSeed))]
+[DependsOn(typeof(CategoriesSeed), typeof(UsersSeed), typeof(ContentTemplatesSeed), typeof(ContentMetadataSeed))]
 public class ContentSeed : ISeed
-{
-    // Implementation
-}
 ```
 
-### 2. Shared Dependencies
+### A shared dependency
 
-`ContentTemplatesSeed` is used by both `ContentSeed` and `MenusSeed`, showing how seeds can be shared across different parts of the system.
+`ContentSeed` and `MenusSeed` both depend on `ContentTemplatesSeed`. The seeder runs `ContentTemplatesSeed` one time, before both of them.
 
-### 3. Sequential Execution
+### Chains of dependencies
 
-Seeds are executed sequentially in dependency order. Independent seeds (those with no dependencies) like `DatabaseMigrationSeed`, `MediaFilesSeed`, and `ContentMetadataSeed` can be processed first, but the framework executes them one by one to maintain consistency.
+`SettingsSeed` depends on `MenusSeed`. `MenusSeed` depends on `ContentTemplatesSeed`. The chain continues through `UserRolesSeed` and `SystemConfigurationSeed` to `DatabaseMigrationSeed`. The seeder runs the seeds of the chain from `DatabaseMigrationSeed` to `SettingsSeed`.
 
-### 4. Realistic Timing
+### One seed at a time
 
-Each seed includes delays to simulate actual database operations, file processing, and API calls.
+The seeder runs the seeds one after the other, never at the same time. The seeds that have no dependencies (`DatabaseMigrationSeed`, `MediaFilesSeed` and `ContentMetadataSeed`) also run one after the other.
 
 ## Running the Demo
 
 ### Prerequisites
 
-- .NET 10.0 or later
-- Visual Studio 2022 or VS Code
+- The .NET 10.0 SDK. The repository README lists the exact version.
 
 ### Quick Start
 
 ```bash
-# Navigate to the demo project
 cd Csag.Extensions.DataSeeding.Demo
-
-# Run the initialization command
 dotnet run init
 ```
+
+`dotnet run` uses the `Development` environment of `Properties/launchSettings.json`. In that environment, the demo logs at the `Trace` level, so the console shows the order that the seeder found and then each seed when it runs.
 
 ## Code Structure
 
 ### Seed Implementation Pattern
 
-Each seed follows a consistent pattern:
+Each seed of the demo has this form:
 
 ```csharp
 [DependsOn(typeof(DependencySeed))]
@@ -119,38 +109,29 @@ public class ExampleSeed : ISeed
 
 ### Dependency Injection Setup
 
-The demo uses standard .NET dependency injection configured in `Startup.cs`:
+`Startup.cs` registers the seeds of the demo assembly:
 
 ```csharp
 public void ConfigureServices(IServiceCollection services)
 {
     services.AddDataSeeding(typeof(Startup).Assembly);
-    // Additional service registrations...
 }
 ```
 
-**Note**: `AddDataSeeding` registers the seeds of the assemblies that you give to it. If your seeds are in more than one assembly, give all of them.
+`AddDataSeeding` registers the seeds of the assemblies that you give to it. If your seeds are in more than one assembly, give all of them.
 
-## What You'll Learn
+## What You Learn
 
-By studying this demo, you'll understand:
-
-1. **Dependency Management**: How to structure seeds with complex interdependencies
-2. **Execution Order**: How the framework automatically resolves and orders seed execution
-3. **Real-World Patterns**: Practical examples of data seeding in applications
-4. **Performance**: How the framework handles execution timing
+1. **Dependencies**: how to declare the seeds that must run before a seed.
+2. **Order**: how the seeder finds the order of the seeds from their dependencies.
 
 ## Extending the Demo
 
-You can easily add your own seeds by:
+To add a seed:
 
-1. Creating a new class implementing `ISeed`
-2. Adding `[DependsOn(typeof(...))]` attributes for dependencies  
-3. Implementing the `SeedAsync(CancellationToken cancellationToken)` method
-4. Running the demo to see your seed in the execution order
+1. Create a public class that implements `ISeed` in the `Commands/Init/Seeds/` folder.
+2. Add the `[DependsOn(typeof(...))]` attribute when the seed depends on other seeds.
+3. Implement the `SeedAsync(CancellationToken cancellationToken)` method.
+4. Run the demo. The log shows your seed in the order of the run.
 
-The framework will automatically detect and include your new seeds in the dependency resolution process.
-
----
-
-**Need Help?** Check the main library documentation or explore the seed implementations in the `Commands/Init/Seeds/` directory for detailed examples.
+`AddDataSeeding` finds the new seed, so you do not have to register it.

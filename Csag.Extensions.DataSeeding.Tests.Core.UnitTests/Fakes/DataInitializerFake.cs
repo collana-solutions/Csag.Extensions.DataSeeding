@@ -1,7 +1,7 @@
 ﻿namespace Csag.Extensions.DataSeeding.Tests.Core.UnitTests.Fakes
 {
-    using System;
     using System.Threading;
+    using System.Threading.Tasks;
 
     /// <summary>
     /// Fake data initializer.
@@ -23,20 +23,12 @@
         }
 
         /// <summary>
-        /// Runs this instance.
+        /// Runs all seeds.
         /// </summary>
-        /// <returns><c>true</c> if run did not throw any exceptions; otherwise <c>false</c>.</returns>
-        public bool Run()
+        /// <returns>A task representing the asynchronous operation.</returns>
+        public async Task RunAsync()
         {
-            try
-            {
-                this.seeder.SeedAsync(CancellationToken.None);
-                return true;
-            }
-            catch (Exception)
-            {
-                return false;
-            }
+            await this.seeder.SeedAsync(CancellationToken.None);
         }
     }
 }

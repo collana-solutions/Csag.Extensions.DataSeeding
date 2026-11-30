@@ -6,7 +6,7 @@
 
     /// <summary>
     /// Creates sample content including pages and articles
-    /// Depends on both categories and users being available (demonstrates multiple dependencies)
+    /// Depends on the categories, the users, the content templates and the content metadata (demonstrates multiple dependencies)
     /// </summary>
     [DependsOn(typeof(CategoriesSeed), typeof(UsersSeed), typeof(ContentTemplatesSeed), typeof(ContentMetadataSeed))]
     public class ContentSeed : ISeed
