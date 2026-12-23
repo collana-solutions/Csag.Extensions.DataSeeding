@@ -17,7 +17,6 @@
         public static async Task Main(string[] args)
         {
             var builder = DotNetConsole.CreateDefaultBuilder(args);
-            DotNetConsoleLogger.Initialize(builder.Configuration);
 
             try
             {
